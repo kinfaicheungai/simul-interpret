@@ -134,6 +134,7 @@
       <button id="sound" aria-pressed="false" disabled data-i18n="playVoice"></button>
     </div>
     <p class="statusline"><span id="status" role="status"></span> <span id="clock"></span></p>
+    <p class="cost-line" id="cost-now"></p>
     <div class="meter" aria-hidden="true"><span id="meter-bar"></span></div>
     <audio id="audio" autoplay playsinline muted></audio>
 
@@ -184,6 +185,20 @@
       <button id="download" disabled data-i18n="download"></button>
       <button id="clear" disabled data-i18n="clear"></button>
     </div>
+
+    <details class="account usage">
+      <summary data-i18n="usageTitle"></summary>
+      <div class="account-body">
+        <p id="usage-month"></p>
+        <p id="usage-balance"></p>
+        <form id="balance-form" class="row">
+          <input id="balance-input" type="number" inputmode="decimal" min="0" step="0.01" data-i18n-placeholder="balanceLabel" aria-label="balance">
+          <button type="submit" data-i18n="balanceSave"></button>
+        </form>
+        <p class="hint" data-i18n="usageNote"></p>
+        <a class="help-link" href="https://platform.openai.com/settings/organization/usage" target="_blank" rel="noopener noreferrer" data-i18n="usageExact"></a>
+      </div>
+    </details>
 
     <p class="note" data-i18n="note"></p>
     <p class="version" id="version"></p>

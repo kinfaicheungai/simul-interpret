@@ -73,6 +73,16 @@ test('session requires login and admin uses server key', async () => {
   assert.equal(call.headers.Authorization, 'Bearer sk-owner');
   assert.equal(call.body.session.audio.output.language, 'ja');
   assert.deepEqual(call.body.session.audio.input.noise_reduction, { type: 'far_field' });
+  assert.deepEqual(call.body.session.audio.input.transcription, { model: 'gpt-realtime-whisper' });
+});
+
+test('transcription can be turned off and outputs are the 13 supported languages', async () => {
+  upstreamCalls = [];
+  assert.equal((await session(bearer(adminToken), { language: 'id', transcribe: false })).status, 200);
+  assert.equal(upstreamCalls[0].body.session.audio.input.transcription, undefined);
+  assert.equal((await session(bearer(adminToken), { language: 'th' })).status, 400, 'Thai is not an output language');
+  const config = await (await fetch(base + '/config')).json();
+  assert.equal(config.languages.length, 13);
 });
 
 test('only admin can manage users', async () => {
@@ -152,9 +162,11 @@ test('OpenAI errors map to readable codes', async () => {
 });
 
 test('rate limit per identity', async () => {
-  // Admin used 2 of 3 slots above.
-  assert.equal((await session(bearer(adminToken))).status, 200);
-  assert.equal((await session(bearer(adminToken))).status, 429);
+  // Admin has used some of its 3 slots above; keep going until the limit applies.
+  const statuses = [];
+  for (let i = 0; i < 4; i++) statuses.push((await session(bearer(adminToken))).status);
+  assert.ok(statuses.includes(429), 'limit reached: ' + statuses);
+  assert.equal(statuses.at(-1), 429);
 });
 
 test('optional pasted keys when ALLOW_OWN_KEY=true', async () => {

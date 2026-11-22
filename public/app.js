@@ -6,12 +6,17 @@ const el = {
   clear: $('#clear'), source: $('#source'), target: $('#target'), uiLang: $('#ui-lang'),
   account: $('#account'), accountState: $('#account-state'), apiKey: $('#api-key'),
   password: $('#password'), accountMsg: $('#account-msg'), username: $('#username'),
-  langA: $('#language-a'), langB: $('#language-b'), meter: $('#meter-bar'),
+  langA: $('#language-a'), langB: $('#language-b'), meter: $('#meter-bar'), costNow: $('#cost-now'),
 };
 
 // ---------- Interface language ----------
 const STRINGS = {
   'zh-Hant': {
+    costNow: '估計費用 US${usd}', costLast: '今次：約 {min} 分鐘，估計 US${usd}',
+    usageTitle: '💰 用量同費用（估計）', usageMonth: '今個月（呢部裝置）：US${usd} · {min} 分鐘 · {n} 次',
+    usageBalance: '估計餘額：US${usd}（由你輸入嘅 US${start} 開始扣）', usageNoBalance: '未輸入 OpenAI 餘額。輸入咗之後，App 會幫你扣減估計用量。',
+    balanceLabel: '輸入餘額（US$）', balanceSave: '更新餘額', usageExact: '準確數字以 OpenAI 為準 ↗',
+    usageNote: '按 OpenAI 公佈價錢估算：翻譯每分鐘 US$0.034，原文字幕再加每分鐘 US$0.017；連線期間（包括冇人講嘢）都計時。對話模式兩條翻譯分開計。',
     modeOneway: '單向傳譯', modeDialog: '對話模式（雙語）', langA: '語言 A（你）', langB: '語言 B（對方）',
     soundSource: '聲音來源', src_near: '手機咪：講者喺附近', src_far: '手機咪：擺喺枱面／會議室', src_speaker: '喇叭／電話／電視聲', src_tab: '電腦分頁聲音（Chrome 電腦版）',
     sourceHint_near: '適合講者拎住或者坐喺手機前面。',
@@ -80,6 +85,11 @@ const STRINGS = {
     exportTitle: '即時傳譯字幕',
   },
   'zh-Hans': {
+    costNow: '估计费用 US${usd}', costLast: '本次：约 {min} 分钟，估计 US${usd}',
+    usageTitle: '💰 用量与费用（估计）', usageMonth: '本月（这台设备）：US${usd} · {min} 分钟 · {n} 次',
+    usageBalance: '估计余额：US${usd}（从你输入的 US${start} 开始扣）', usageNoBalance: '尚未输入 OpenAI 余额。输入后，App 会帮你扣减估计用量。',
+    balanceLabel: '输入余额（US$）', balanceSave: '更新余额', usageExact: '准确数字以 OpenAI 为准 ↗',
+    usageNote: '按 OpenAI 公布价格估算：翻译每分钟 US$0.034，原文字幕另加每分钟 US$0.017；连接期间（包括无人说话）都计时。对话模式两条翻译分开计算。',
     modeOneway: '单向传译', modeDialog: '对话模式（双语）', langA: '语言 A（你）', langB: '语言 B（对方）',
     soundSource: '声音来源', src_near: '手机麦：讲者在附近', src_far: '手机麦：放在桌面／会议室', src_speaker: '喇叭／电话／电视声', src_tab: '电脑标签页声音（Chrome 电脑版）',
     sourceHint_near: '适合讲者拿着或坐在手机前面。',
@@ -148,6 +158,11 @@ const STRINGS = {
     exportTitle: '实时传译字幕',
   },
   en: {
+    costNow: 'Estimated cost US${usd}', costLast: 'This session: about {min} min, estimated US${usd}',
+    usageTitle: '💰 Usage and cost (estimate)', usageMonth: 'This month (this device): US${usd} · {min} min · {n} sessions',
+    usageBalance: 'Estimated balance: US${usd} (counting down from the US${start} you entered)', usageNoBalance: 'No OpenAI balance entered. Enter it and the app will subtract estimated usage.',
+    balanceLabel: 'Current OpenAI balance (US$)', balanceSave: 'Update balance', usageExact: 'Exact figures on OpenAI ↗',
+    usageNote: 'Estimated from OpenAI’s published prices: translation US$0.034/min, original-language captions another US$0.017/min; time counts while connected, silence included. Conversation mode bills both translations.',
     modeOneway: 'One-way', modeDialog: 'Conversation (two languages)', langA: 'Language A (you)', langB: 'Language B (other person)',
     soundSource: 'Sound source', src_near: 'Phone mic: speaker nearby', src_far: 'Phone mic: on the table / meeting room', src_speaker: 'Speaker / phone call / TV', src_tab: 'Computer tab audio (desktop Chrome)',
     sourceHint_near: 'Best when the speaker holds or sits in front of the phone.',
@@ -251,7 +266,7 @@ function applyUiLang() {
   el.sound.textContent = el.audio.muted ? t('playVoice') : t('mute');
   setStatus(statusState.key, statusState.vars);
   renderAccount();
-  if (el.langA.options.length) { renderMode(); renderSourceHint(); }
+  if (el.langA.options.length) { renderMode(); renderSourceHint(); renderUsage(); }
 }
 
 // ---------- Account ----------
@@ -286,6 +301,7 @@ function renderAccount() {
   $('#key-field').hidden = !needKey;
   $('#own-key-box').hidden = loggedIn || !serverConfig.ownKeyEnabled;
   $('#admin').hidden = account?.role !== 'owner';
+  if (document.querySelector('#usage-month')) renderUsage();
 }
 
 async function api(path, { method = 'GET', body, auth = true } = {}) {
@@ -568,6 +584,67 @@ function updateTranscriptButtons() {
   el.clear.disabled = !hasText || Boolean(recording);
 }
 
+// ---------- Cost estimate ----------
+// OpenAI bills Realtime Translation by audio duration (per second), plus the source-language
+// transcription model when it is on. Prices from OpenAI's pricing page; estimates only.
+const PRICE_TRANSLATE_PER_MIN = 0.034;
+const PRICE_TRANSCRIBE_PER_MIN = 0.017;
+const laneRate = lane => (PRICE_TRANSLATE_PER_MIN + (lane.in ? PRICE_TRANSCRIBE_PER_MIN : 0)) / 60;
+const money = usd => usd < 0.01 && usd > 0 ? '<0.01' : usd.toFixed(2);
+function liveCost(rec) {
+  const now = Date.now();
+  let cost = rec.billedCost;
+  for (const lane of rec.lanes) for (const conn of lane.conns) {
+    if (conn.openedAt) cost += (now - conn.openedAt) / 1000 * laneRate(lane);
+  }
+  return cost;
+}
+// Usage is kept per account on this device: { month: 'YYYY-MM', cost, seconds, sessions }.
+const usageKey = () => 'usage:' + (store.get('username') ?? (store.get('mode') === 'own' ? 'own-key' : 'guest'));
+function readUsage() {
+  const month = new Date().toISOString().slice(0, 7);
+  let data;
+  try { data = JSON.parse(store.get(usageKey(), 'null')); } catch {}
+  if (!data || data.month !== month) data = { month, cost: 0, seconds: 0, sessions: 0, sinceBalance: data?.sinceBalance ?? 0 };
+  data.sinceBalance ??= 0;
+  return data;
+}
+function recordUsage(rec) {
+  if (!rec.billedSeconds) return;
+  const data = readUsage();
+  // Minutes shown are wall-clock time; cost already counts each translation lane.
+  const seconds = rec.began ? (Date.now() - rec.began) / 1000 : rec.billedSeconds;
+  data.cost += rec.billedCost;
+  data.seconds += seconds;
+  data.sessions += 1;
+  data.sinceBalance += rec.billedCost;
+  store.set(usageKey(), JSON.stringify(data));
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  el.costNow.textContent = t('costLast', { min: minutes, usd: money(rec.billedCost) });
+  renderUsage();
+}
+function renderUsage() {
+  const data = readUsage();
+  $('#usage-month').textContent = t('usageMonth', {
+    usd: money(data.cost), min: Math.round(data.seconds / 60), n: data.sessions,
+  });
+  const balance = parseFloat(store.get(usageKey() + ':balance', ''));
+  $('#usage-balance').textContent = Number.isFinite(balance)
+    ? t('usageBalance', { usd: Math.max(0, balance - data.sinceBalance).toFixed(2), start: balance.toFixed(2) })
+    : t('usageNoBalance');
+}
+$('#balance-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const value = parseFloat($('#balance-input').value);
+  if (!(value >= 0)) return;
+  store.set(usageKey() + ':balance', String(value));
+  const data = readUsage();
+  data.sinceBalance = 0; // count spending from now on
+  store.set(usageKey(), JSON.stringify(data));
+  $('#balance-input').value = '';
+  renderUsage();
+});
+
 // ---------- Recording ----------
 // One audio stream feeds one or two "lanes". A lane is a chain of OpenAI connections that
 // translates into one target language (one-way mode: 1 lane; conversation mode: 2 lanes,
@@ -615,6 +692,7 @@ function finish(rec, key, vars) {
   el.sound.textContent = t('playVoice');
   setControlsLocked(false);
   setStatus(key, vars);
+  recordUsage(rec);
   updateTranscriptButtons();
 }
 
@@ -626,6 +704,11 @@ function closeConn(rec, lane, conn) {
   clearTimeout(conn.flushTimer);
   conn.abort.abort();
   try { conn.peer.close(); } catch {}
+  if (conn.openedAt) {
+    rec.billedSeconds += (Date.now() - conn.openedAt) / 1000;
+    rec.billedCost += (Date.now() - conn.openedAt) / 1000 * laneRate(lane);
+    conn.openedAt = 0;
+  }
   lane.conns.delete(conn);
   if (lane.current === conn) lane.current = undefined;
   if (rec.stopping && allConns(rec).length === 0) finish(rec, rec.stopKey);
@@ -731,6 +814,7 @@ async function openConnection(rec, lane) {
     if (conn.closed || recording !== rec) return;
     clearTimeout(conn.connectTimer);
     conn.ready = true;
+    conn.openedAt = Date.now();
     if (rec.stopping) return retire(rec, lane, conn);
     if (!rec.clockTimer) startClock(rec);
     makeCurrent(rec, lane, conn);
@@ -763,7 +847,7 @@ async function openConnection(rec, lane) {
     const secretResponse = await fetch('/session', {
       method: 'POST',
       headers: { 'X-Interpreter-Request': 'start', 'Content-Type': 'application/json', ...authHeaders(account) },
-      body: JSON.stringify({ language: lane.target, noise: SOURCES[rec.source].noise }),
+      body: JSON.stringify({ language: lane.target, noise: SOURCES[rec.source].noise, transcribe: Boolean(lane.in) }),
       signal: conn.abort.signal,
     });
     if (!secretResponse.ok) {
@@ -803,6 +887,7 @@ function startClock(rec) {
     const mm = String(Math.floor(s / 60) % 60).padStart(2, '0');
     const ss = String(s % 60).padStart(2, '0');
     el.clock.textContent = hh ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+    el.costNow.textContent = t('costNow', { usd: money(liveCost(rec)) });
   };
   tick();
   rec.clockTimer = setInterval(tick, 1000);
@@ -876,7 +961,7 @@ el.start.addEventListener('click', async () => {
   if (mode === 'dialog' && el.langA.value === el.langB.value) { setStatus('sameLanguages'); return; }
   const lane = (target, out, input, audio) => ({ target, out, in: input, audio, conns: new Set(), retries: 0 });
   const rec = {
-    source, lastSpeech: Date.now(),
+    source, lastSpeech: Date.now(), billedSeconds: 0, billedCost: 0,
     lanes: mode === 'dialog'
       ? [lane(el.langA.value, entries.a, null, false), lane(el.langB.value, entries.b, null, false)]
       : [lane(el.language.value, entries.target, entries.source, true)],
@@ -1049,5 +1134,6 @@ async function init() {
   if (serverConfig.version) $('#version').textContent = 'v' + serverConfig.version;
   initAccount();
   applyUiLang();
+  renderUsage();
 }
 init();

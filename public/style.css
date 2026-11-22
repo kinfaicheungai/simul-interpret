@@ -94,3 +94,6 @@ section { position: relative; }
 #meter-bar { display: block; height: 100%; background: var(--accent-edge); transform: scaleX(0); transform-origin: left; transition: transform .1s linear; }
 .dialog-panel .transcript { height: 13rem; font-size: 1.3rem; }
 .dialog-panel.flipped { transform: rotate(180deg); }
+.cost-line { margin: -.2rem 0 .3rem; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.usage p { margin: 0; }
+.usage .help-link { display: inline-block; }

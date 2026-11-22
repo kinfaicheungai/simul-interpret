@@ -13,8 +13,9 @@ import { VERSION } from './version.js';
 
 const OPENAI_API = 'https://api.openai.com/v1/realtime/translations';
 
-// Target languages offered in the UI (session.audio.output.language).
-export const LANGUAGES = ['zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'vi', 'th', 'id', 'hi', 'ar'];
+// The 13 output languages gpt-realtime-translate supports (session.audio.output.language).
+// Input can be any of 70+ languages (Malay included); output cannot be Malay, Thai or Arabic.
+export const LANGUAGES = ['zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'vi', 'id', 'hi'];
 export const NOISE_MODES = ['near_field', 'far_field', 'off'];
 
 const SESSION_DAYS = 30;
@@ -321,6 +322,8 @@ export function createHandler(config, { serveAsset, kv, fetchImpl = fetch }) {
     try { options = await readJson(request); } catch { return send(400, { error: 'bad_request' }); }
     const language = options.language ?? 'zh';
     const noise = options.noise ?? 'near_field';
+    // Source-language transcription is billed on top of translation; skip it when not shown.
+    const transcribe = options.transcribe !== false;
     if (!LANGUAGES.includes(language) || !NOISE_MODES.includes(noise)) return send(400, { error: 'bad_request' });
     if (!allow(identity)) return send(429, { error: 'too_many' });
 
@@ -339,7 +342,7 @@ export function createHandler(config, { serveAsset, kv, fetchImpl = fetch }) {
             model: 'gpt-realtime-translate',
             audio: {
               input: {
-                transcription: { model: 'gpt-realtime-whisper' },
+                ...(transcribe ? { transcription: { model: 'gpt-realtime-whisper' } } : {}),
                 noise_reduction: noise === 'off' ? null : { type: noise },
               },
               output: { language },
