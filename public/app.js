@@ -161,7 +161,7 @@ const STRINGS = {
     costNow: 'Estimated cost US${usd}', costLast: 'This session: about {min} min, estimated US${usd}',
     usageTitle: '💰 Usage and cost (estimate)', usageMonth: 'This month (this device): US${usd} · {min} min · {n} sessions',
     usageBalance: 'Estimated balance: US${usd} (counting down from the US${start} you entered)', usageNoBalance: 'No OpenAI balance entered. Enter it and the app will subtract estimated usage.',
-    balanceLabel: 'Current OpenAI balance (US$)', balanceSave: 'Update balance', usageExact: 'Exact figures on OpenAI ↗',
+    balanceLabel: 'Balance (US$)', balanceSave: 'Update balance', usageExact: 'Exact figures on OpenAI ↗',
     usageNote: 'Estimated from OpenAI’s published prices: translation US$0.034/min, original-language captions another US$0.017/min; time counts while connected, silence included. Conversation mode bills both translations.',
     modeOneway: 'One-way', modeDialog: 'Conversation (two languages)', langA: 'Language A (you)', langB: 'Language B (other person)',
     soundSource: 'Sound source', src_near: 'Phone mic: speaker nearby', src_far: 'Phone mic: on the table / meeting room', src_speaker: 'Speaker / phone call / TV', src_tab: 'Computer tab audio (desktop Chrome)',
