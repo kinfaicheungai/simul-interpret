@@ -6,12 +6,13 @@ const el = {
   clear: $('#clear'), source: $('#source'), target: $('#target'), uiLang: $('#ui-lang'),
   account: $('#account'), accountState: $('#account-state'), apiKey: $('#api-key'),
   password: $('#password'), accountMsg: $('#account-msg'), username: $('#username'),
-  langA: $('#language-a'), langB: $('#language-b'), meter: $('#meter-bar'), costNow: $('#cost-now'),
+  langA: $('#language-a'), langB: $('#language-b'), meter: $('#meter-bar'), costNow: $('#cost-now'), pause: $('#pause'),
 };
 
 // ---------- Interface language ----------
 const STRINGS = {
   'zh-Hant': {
+    pause: '⏸ 暫停', resume: '▶ 繼續', paused: '⏸ 已暫停：而家講嘅嘢唔會翻譯。撳「繼續」即刻恢復（電腦可以撳空白鍵）。', pausedStop: '暫停超過 10 分鐘，已自動停止。',
     costNow: '估計費用 US${usd}', costLast: '今次：約 {min} 分鐘，估計 US${usd}',
     usageTitle: '💰 用量同費用（估計）', usageMonth: '今個月（呢部裝置）：US${usd} · {min} 分鐘 · {n} 次',
     usageBalance: '估計餘額：US${usd}（由你輸入嘅 US${start} 開始扣）', usageNoBalance: '未輸入 OpenAI 餘額。輸入咗之後，App 會幫你扣減估計用量。',
@@ -85,6 +86,7 @@ const STRINGS = {
     exportTitle: '即時傳譯字幕',
   },
   'zh-Hans': {
+    pause: '⏸ 暂停', resume: '▶ 继续', paused: '⏸ 已暂停：现在说的话不会翻译。按「继续」立即恢复（电脑可按空格键）。', pausedStop: '暂停超过 10 分钟，已自动停止。',
     costNow: '估计费用 US${usd}', costLast: '本次：约 {min} 分钟，估计 US${usd}',
     usageTitle: '💰 用量与费用（估计）', usageMonth: '本月（这台设备）：US${usd} · {min} 分钟 · {n} 次',
     usageBalance: '估计余额：US${usd}（从你输入的 US${start} 开始扣）', usageNoBalance: '尚未输入 OpenAI 余额。输入后，App 会帮你扣减估计用量。',
@@ -158,6 +160,7 @@ const STRINGS = {
     exportTitle: '实时传译字幕',
   },
   en: {
+    pause: '⏸ Pause', resume: '▶ Resume', paused: '⏸ Paused: what you say now is not translated. Tap Resume to continue instantly (Space bar on a computer).', pausedStop: 'Paused for more than 10 minutes, so it stopped.',
     costNow: 'Estimated cost US${usd}', costLast: 'This session: about {min} min, estimated US${usd}',
     usageTitle: '💰 Usage and cost (estimate)', usageMonth: 'This month (this device): US${usd} · {min} min · {n} sessions',
     usageBalance: 'Estimated balance: US${usd} (counting down from the US${start} you entered)', usageNoBalance: 'No OpenAI balance entered. Enter it and the app will subtract estimated usage.',
@@ -263,6 +266,7 @@ function applyUiLang() {
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
   for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
   el.stop.textContent = recording?.stopping ? t('stopNow') : t('stop');
+  renderPause();
   el.sound.textContent = el.audio.muted ? t('playVoice') : t('mute');
   setStatus(statusState.key, statusState.vars);
   renderAccount();
@@ -687,6 +691,8 @@ function finish(rec, key, vars) {
   el.start.disabled = false;
   el.stop.disabled = true;
   el.stop.textContent = t('stop');
+  el.pause.disabled = true;
+  renderPause();
   el.sound.disabled = true;
   el.sound.setAttribute('aria-pressed', 'false');
   el.sound.textContent = t('playVoice');
@@ -731,6 +737,7 @@ function gracefulStop(rec, key) {
   for (const lane of rec.lanes) clearTimeout(lane.retryTimer);
   rec.stream?.getAudioTracks().forEach(track => { track.enabled = false; });
   el.stop.textContent = t('stopNow');
+  el.pause.disabled = true;
   setStatus('finishing');
   for (const lane of rec.lanes) for (const conn of [...lane.conns]) retire(rec, lane, conn);
   if (allConns(rec).length === 0) return finish(rec, key);
@@ -777,7 +784,7 @@ function makeCurrent(rec, lane, conn) {
   // Start a fresh connection a little before this one reaches the limit.
   scheduleRollover(rec, lane, Math.max(60_000, serverConfig.maxMinutes * 60_000 - 30_000));
   if (previous && previous !== conn) retire(rec, lane, previous);
-  if (rec.lanes.every(other => other.current)) setStatus('live');
+  if (rec.lanes.every(other => other.current)) setStatus(rec.paused ? 'paused' : 'live');
 }
 
 async function openConnection(rec, lane) {
@@ -805,7 +812,7 @@ async function openConnection(rec, lane) {
       // Often transient on mobile networks; give it a moment before replacing it.
       setStatus('unstable');
       setTimeout(() => { if (peer.connectionState === 'disconnected') connectionLost(rec, lane, conn); }, 5000);
-    } else if (state === 'connected' && lane.current === conn && !rec.stopping) setStatus('live');
+    } else if (state === 'connected' && lane.current === conn && !rec.stopping) setStatus(rec.paused ? 'paused' : 'live');
   });
 
   const channel = peer.createDataChannel('oai-events');
@@ -919,7 +926,7 @@ function startMeter(rec) {
       const now = Date.now();
       if (rms > 0.006) {
         rec.lastSound = now;
-        if (statusState.key === 'noInput') setStatus('live');
+        if (statusState.key === 'noInput' && !rec.paused) setStatus('live');
       } else if (now - rec.lastSound > SILENCE_HINT_MS && statusState.key === 'live') {
         setStatus('noInput');
       }
@@ -971,6 +978,7 @@ el.start.addEventListener('click', async () => {
   try { rec.audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
   el.start.disabled = true;
   el.stop.disabled = false;
+  el.pause.disabled = false;
   setControlsLocked(true);
   el.clock.textContent = '';
   updateTranscriptButtons();
@@ -992,13 +1000,44 @@ el.start.addEventListener('click', async () => {
   startMeter(rec);
   requestWakeLock(rec);
   rec.idleTimer = setInterval(() => {
-    if (Date.now() - rec.lastSpeech > IDLE_STOP_MS) gracefulStop(rec, 'idleStop');
+    if (rec.paused) {
+      // A long pause still keeps the (billed) connection open, so end it eventually.
+      if (Date.now() - rec.pausedAt > PAUSE_STOP_MS) gracefulStop(rec, 'pausedStop');
+    } else if (Date.now() - rec.lastSpeech > IDLE_STOP_MS) gracefulStop(rec, 'idleStop');
   }, 15_000);
   setStatus('connecting');
   for (const each of rec.lanes) openConnection(rec, each);
 });
 
 el.stop.addEventListener('click', () => gracefulStop(recording, 'stopped'));
+
+// ---------- Pause ----------
+// Pausing mutes the audio we send (the connection stays open), so resuming is instant.
+const PAUSE_STOP_MS = 10 * 60_000;
+function setPaused(rec, paused) {
+  if (!rec || recording !== rec || rec.stopping || rec.paused === paused) return;
+  rec.paused = paused;
+  rec.stream?.getAudioTracks().forEach(track => { track.enabled = !paused; });
+  if (paused) rec.pausedAt = Date.now();
+  else { rec.lastSpeech = Date.now(); rec.lastSound = Date.now(); }
+  renderPause();
+  setStatus(paused ? 'paused' : 'live');
+}
+function renderPause() {
+  const paused = Boolean(recording?.paused);
+  el.pause.textContent = paused ? t('resume') : t('pause');
+  el.pause.setAttribute('aria-pressed', String(paused));
+  el.pause.classList.toggle('paused', paused);
+  document.body.classList.toggle('is-paused', paused);
+}
+el.pause.addEventListener('click', () => setPaused(recording, !recording?.paused));
+// Space bar toggles pause on a computer (not while typing or on a focused button).
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' || event.repeat || !recording) return;
+  if (event.target.closest('input, select, textarea, button, [contenteditable], summary')) return;
+  event.preventDefault();
+  setPaused(recording, !recording.paused);
+});
 window.addEventListener('pagehide', () => finish(recording, 'stopped'));
 document.addEventListener('visibilitychange', () => {
   // iOS suspends the microphone in the background, so end cleanly instead of hanging.

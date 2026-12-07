@@ -97,3 +97,7 @@ section { position: relative; }
 .cost-line { margin: -.2rem 0 .3rem; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.2em; }
 .usage p { margin: 0; }
 .usage .help-link { display: inline-block; }
+#pause { font-weight: 700; min-width: 6.5rem; }
+#pause.paused { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.is-paused .transcript { opacity: .55; transition: opacity .2s; }
+.is-paused #status { font-weight: 700; }
