@@ -196,5 +196,7 @@ test('Cloudflare worker wiring', async () => {
 test('version is consistent', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
   assert.equal(pkg.version, VERSION);
-  assert.ok(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8').includes('## v' + VERSION));
+  const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+  // The newest changelog entry must be the current version, so the number shown in the app never lags.
+  assert.equal(changelog.match(/^## v(\S+)/m)?.[1], VERSION);
 });
